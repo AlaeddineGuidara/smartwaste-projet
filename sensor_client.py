@@ -1,24 +1,16 @@
-"""
-SmartWaste - Client Capteur (Simulateur)
-Simule un capteur IoT dans une poubelle
-Utilise threading pour gérer 3 tâches parallèles
-"""
-
+import threading
 import socket
 import json
 import random
 import time
-import threading
 from datetime import datetime
 import logging
 
-# Configuration du logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 
-# Configuration
 SERVER_HOST = '127.0.0.1'
 SERVER_PORT = 5000
 
@@ -27,55 +19,60 @@ class SmartBinSensor:
     def __init__(self, bin_id, location):
         self.bin_id = bin_id
         self.location = location
-        self.fill_level = random.randint(0, 50)  # Niveau initial
+        self.fill_level = random.randint(0, 50)
         self.running = True
         self.logger = logging.getLogger(f'Capteur-{bin_id}')
         
+        # ✅ Ajouter le lock
+        self.lock = threading.Lock()
+        
     def simulate_filling(self):
-        """Thread 1: Simule le remplissage progressif de la poubelle"""
-        self.logger.info(f"Démarrage simulation remplissage pour {self.bin_id}")
+        """Thread 1: Simule le remplissage"""
+        self.logger.info(f"Démarrage simulation pour {self.bin_id}")
         
         while self.running:
-            # Augmente aléatoirement le niveau
             increase = random.uniform(0.5, 3.0)
-            self.fill_level = min(100, self.fill_level + increase)
             
-            # Parfois, la poubelle est vidée
-            if random.random() < 0.05:  # 5% de chance
-                self.logger.info(f"{self.bin_id} a été vidée!")
-                self.fill_level = random.randint(0, 10)
+            # ✅ Protéger la modification
+            with self.lock:
+                self.fill_level = min(100, self.fill_level + increase)
+                
+                # Vidage occasionnel
+                if random.random() < 0.05:
+                    self.logger.info(f"{self.bin_id} a été vidée!")
+                    self.fill_level = random.randint(0, 10)
             
-            time.sleep(5)  # Mise à jour toutes les 5 secondes
+            time.sleep(5)
     
     def send_data(self):
-        """Thread 2: Envoie les données au serveur"""
-        self.logger.info(f"Démarrage envoi données pour {self.bin_id}")
+        """Thread 2: Envoie les données"""
+        self.logger.info(f"Démarrage envoi pour {self.bin_id}")
         
         while self.running:
             try:
-                # Connexion au serveur
+                # ✅ Protéger la lecture
+                with self.lock:
+                    current_level = self.fill_level
+                
                 sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
                 sock.connect((SERVER_HOST, SERVER_PORT))
                 
-                # Préparer le message
                 message = {
                     'type': 'sensor_data',
                     'bin_id': self.bin_id,
-                    'fill_level': round(self.fill_level, 2),
+                    'fill_level': round(current_level, 2),
                     'location': self.location,
                     'timestamp': datetime.now().isoformat()
                 }
                 
-                # Envoyer
                 sock.sendall(json.dumps(message).encode())
-                
-                # Recevoir réponse
                 response = sock.recv(1024)
+                
                 if response:
                     resp_data = json.loads(response.decode())
                     if resp_data['status'] == 'ok':
                         self.logger.info(
-                            f"{self.bin_id}: {self.fill_level:.1f}% - Envoyé ✓"
+                            f"{self.bin_id}: {current_level:.1f}% - Envoyé ✓"
                         )
                 
                 sock.close()
@@ -83,29 +80,28 @@ class SmartBinSensor:
             except Exception as e:
                 self.logger.error(f"Erreur envoi: {e}")
             
-            time.sleep(10)  # Envoie toutes les 10 secondes
+            time.sleep(10)
     
     def monitor_status(self):
-        """Thread 3: Surveille l'état local et alerte si critique"""
+        """Thread 3: Surveille l'état"""
         self.logger.info(f"Démarrage surveillance pour {self.bin_id}")
         
         while self.running:
-            if self.fill_level > 90:
-                self.logger.warning(
-                    f"⚠️  {self.bin_id} CRITIQUE: {self.fill_level:.1f}%"
-                )
-            elif self.fill_level > 70:
-                self.logger.warning(
-                    f"⚠️  {self.bin_id} Attention: {self.fill_level:.1f}%"
-                )
+            # ✅ Protéger la lecture
+            with self.lock:
+                level = self.fill_level
             
-            time.sleep(15)  # Vérification toutes les 15 secondes
+            if level > 90:
+                self.logger.warning(f"⚠️  {self.bin_id} CRITIQUE: {level:.1f}%")
+            elif level > 70:
+                self.logger.warning(f"⚠️  {self.bin_id} Attention: {level:.1f}%")
+            
+            time.sleep(15)
     
     def start(self):
         """Démarre tous les threads"""
         self.logger.info(f"Démarrage du capteur {self.bin_id}")
         
-        # Créer et démarrer les threads
         t1 = threading.Thread(target=self.simulate_filling, daemon=True)
         t2 = threading.Thread(target=self.send_data, daemon=True)
         t3 = threading.Thread(target=self.monitor_status, daemon=True)
@@ -114,7 +110,6 @@ class SmartBinSensor:
         t2.start()
         t3.start()
         
-        # Attendre
         try:
             while self.running:
                 time.sleep(1)
@@ -124,12 +119,10 @@ class SmartBinSensor:
 
 
 def main():
-    """Point d'entrée - peut lancer plusieurs capteurs"""
     import sys
     
     if len(sys.argv) < 2:
         print("Usage: python sensor_client.py <bin_id> [lat] [lon]")
-        print("Exemple: python sensor_client.py BIN_001 36.8065 10.1815")
         sys.exit(1)
     
     bin_id = sys.argv[1]
