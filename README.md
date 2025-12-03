@@ -362,13 +362,13 @@ def calculate_route(bins):
 ### 7.2 Tests Fonctionnels
 
 #### Scénario 1 : Alerte Automatique
-1. Capteur atteint 85% de remplissage
+1. Capteur atteint 80% de remplissage
 2. Serveur détecte dépassement seuil
 3. Alerte UDP envoyée à tous les agents
 4. ✅ Agent reçoit et affiche l'alerte
 
 #### Scénario 2 : Calcul d'Itinéraire
-1. 3 poubelles dépassent 70%
+1. 3 poubelles dépassent 80%
 2. Agent demande itinéraire
 3. Serveur calcule route optimisée
 4. ✅ Agent reçoit liste ordonnée
