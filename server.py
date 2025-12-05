@@ -8,8 +8,8 @@ import asyncio
 import json
 import socket
 from datetime import datetime
-from multiprocessing import Process, Queue, Manager
-import time
+from multiprocessing import Queue, Manager
+import math
 import logging
 
 # server logging config
@@ -165,7 +165,25 @@ class SmartWasteServer:
     
     @staticmethod
     def calculate_distance(loc1, loc2):
-        return ((loc1['lat'] - loc2['lat'])**2 + (loc1['lon'] - loc2['lon'])**2)**0.5     # Euclid formula
+        R = 6371.0 # earth's radius in km
+
+        # convert degrees to radians
+        lat1_rad = math.radians(loc1['lat'])
+        lon1_rad = math.radians(loc1['lon'])
+        lat2_rad = math.radians(loc2['lat'])
+        lon2_rad = math.radians(loc2['lon'])
+
+        # difference in coordinates
+        dlon = lon2_rad - lon1_rad
+        dlat = lat2_rad - lat1_rad
+
+        a = math.sin(dlat / 2)**2 + math.cos(lat1_rad) * math.cos(lat2_rad) * math.sin(dlon / 2)**2     #Haversine formula
+        
+        c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))  # central angle formula
+
+        distance = R * c # distance in km
+
+        return distance
     
     def get_system_status(self):
         total_bins = len(self.bins_data)
