@@ -1,6 +1,7 @@
 """
-SmartWaste - Serveur Central
-Gestion intelligente des déchets urbains
+SmartWaste - Central Server
+Waste management system
+This server handles TCP connections from waste bin sensors & collection agents
 """
 
 import asyncio
@@ -11,32 +12,33 @@ from multiprocessing import Process, Queue, Manager
 import time
 import logging
 
-# Configuration du logging
+# server logging config
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
 )
 logger = logging.getLogger('SmartWaste-Server')
 
-# Configuration
+# network config
 TCP_HOST = '127.0.0.1'
 TCP_PORT = 5000
 UDP_PORT = 5001
-FILL_THRESHOLD = 70  # Seuil de remplissage pour collecte
+# min waste bin fill level to consider for collecting
+FILL_THRESHOLD = 70
 
 
 class SmartWasteServer:
     def __init__(self):
         self.manager = Manager()
-        self.bins_data = self.manager.dict()  # Données partagées entre processus
-        self.route_queue = Queue()  # File pour calculs d'itinéraires
+        self.bins_data = self.manager.dict()  # shared data for bins
+        self.route_queue = Queue()  # route queue for collector
         self.udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.clients = []  # Liste des agents connectés
+        self.clients = []
         
+    # handle incoming TCP client connections (sensors/collectors)
     async def handle_client(self, reader, writer):
-        """Gère les connexions TCP des clients (capteurs et agents)"""
         addr = writer.get_extra_info('peername')
-        logger.info(f"Nouvelle connexion de {addr}")
+        logger.info(f"New connection from {addr}")
         
         try:
             while True:
@@ -45,32 +47,31 @@ class SmartWasteServer:
                     break
                 
                 try:
-                    message = json.loads(data.decode())
+                    message = json.loads(data.decode()) # from bytes to string to object
                     await self.process_message(message, writer, addr)
                 except json.JSONDecodeError:
-                    logger.error(f"Message invalide de {addr}")
+                    logger.error(f"Invalid msg from {addr}")
                     
         except asyncio.CancelledError:
-            pass
+            pass #to handle server shutdown & cancel all running tasks
         except Exception as e:
-            logger.error(f"Erreur avec {addr}: {e}")
+            logger.error(f"Error from {addr}: {e}")
         finally:
-            logger.info(f"Déconnexion de {addr}")
+            logger.info(f"{addr} disconnected")
             writer.close()
             await writer.wait_closed()
     
+    # process incoming msgs
     async def process_message(self, message, writer, addr):
-        """Traite les messages reçus"""
         msg_type = message.get('type')
         
         if msg_type == 'sensor_data':
-            # Données d'un capteur
+
             bin_id = message['bin_id']
             fill_level = message['fill_level']
             location = message['location']
             timestamp = message['timestamp']
             
-            # Stocker les données
             self.bins_data[bin_id] = {
                 'fill_level': fill_level,
                 'location': location,
@@ -78,29 +79,26 @@ class SmartWasteServer:
                 'addr': addr
             }
             
-            logger.info(f"Poubelle {bin_id}: {fill_level}% pleine")
+            logger.info(f"Waste bin {bin_id}: {fill_level}% filled at {location}")
             
-            # Envoyer alerte UDP si > 80%
+            # if fill lvl > 80%  send UDP alert to collectors
             if fill_level > 80:
                 await self.send_udp_alert(bin_id, fill_level, location)
             
-            # Réponse au capteur
+            # send ack to sensor
             response = {
                 'status': 'ok',
-                'message': 'Données reçues'
+                'message': 'Data received',
             }
-            writer.write(json.dumps(response).encode())
-            await writer.drain()
+            writer.write(json.dumps(response).encode()) # adds bytes to buffer
+            await writer.drain() # wait till buffer bytes are sent
             
         elif msg_type == 'request_route':
-            # Un agent demande un itinéraire
-            logger.info(f"Demande d'itinéraire de {addr}")
+            logger.info(f"Agent {addr} is requesting route")
             
-            # Ajouter l'agent à la liste
             if addr not in self.clients:
                 self.clients.append(addr)
             
-            # Calculer l'itinéraire (appel multiprocessing)
             route = self.calculate_route_sync()
             
             response = {
@@ -113,30 +111,28 @@ class SmartWasteServer:
             await writer.drain()
             
         elif msg_type == 'get_status':
-            # Demande de statut global
+            logger.info(f"Status request from {addr}")
             status = self.get_system_status()
             writer.write(json.dumps(status).encode())
             await writer.drain()
     
     async def send_udp_alert(self, bin_id, fill_level, location):
-        """Envoie une alerte UDP aux agents"""
         alert = {
             'type': 'alert',
             'bin_id': bin_id,
             'fill_level': fill_level,
             'location': location,
-            'message': f'ALERTE: Poubelle {bin_id} à {fill_level}%',
+            'message': f'ALERT: Trash bin {bin_id} is at {fill_level}%',
             'timestamp': datetime.now().isoformat()
         }
         
-        # Broadcast sur le réseau local
+        # broadcast UDP alert to all collectors
         message = json.dumps(alert).encode()
         self.udp_socket.sendto(message, ('127.0.0.1', UDP_PORT))
-        logger.warning(f"Alerte UDP envoyée pour {bin_id}")
+        logger.warning(f"UDP alert for {bin_id}")
     
     def calculate_route_sync(self):
-        """Calcule l'itinéraire de manière synchrone (simule multiprocessing)"""
-        # Filtrer les poubelles au-dessus du seuil
+        # Filter trash bin to collect
         bins_to_collect = []
         for bin_id, data in self.bins_data.items():
             if data['fill_level'] >= FILL_THRESHOLD:
@@ -146,42 +142,35 @@ class SmartWasteServer:
                     'location': data['location']
                 })
         
-        # Trier par niveau de remplissage (priorité)
+        # sort by fill lvl descending 
         bins_to_collect.sort(key=lambda x: x['fill_level'], reverse=True)
         
-        # Algorithme simple du plus proche voisin
+        #  NN algorithm to calculate route
         if not bins_to_collect:
             return []
         
         route = []
-        current_location = {'lat': 36.8065, 'lon': 10.1815}  # Point de départ (dépôt)
+        current_location = {'lat': 36.8065, 'lon': 10.1815}  # start point by default Tunis city center
         remaining = bins_to_collect.copy()
         
         while remaining:
-            # Trouver le plus proche
-            nearest = min(remaining, key=lambda b: self.calculate_distance(
-                current_location, b['location']
-            ))
+            # find nearest trash bin
+            nearest = min(remaining, key=lambda b: self.calculate_distance(current_location, b['location']))
             route.append(nearest)
             current_location = nearest['location']
             remaining.remove(nearest)
         
-        logger.info(f"Itinéraire calculé: {len(route)} poubelles")
+        logger.info(f"Route calculated : {len(route)} trash bins to collect")
         return route
     
     @staticmethod
     def calculate_distance(loc1, loc2):
-        """Calcule la distance euclidienne entre deux points"""
-        return ((loc1['lat'] - loc2['lat'])**2 + 
-                (loc1['lon'] - loc2['lon'])**2)**0.5
+        return ((loc1['lat'] - loc2['lat'])**2 + (loc1['lon'] - loc2['lon'])**2)**0.5     # Euclid formula
     
     def get_system_status(self):
-        """Retourne le statut du système"""
         total_bins = len(self.bins_data)
-        critical_bins = sum(1 for data in self.bins_data.values() 
-                           if data['fill_level'] > 80)
-        full_bins = sum(1 for data in self.bins_data.values() 
-                       if data['fill_level'] >= FILL_THRESHOLD)
+        critical_bins = sum(1 for data in self.bins_data.values() if data['fill_level'] > 80)
+        full_bins = sum(1 for data in self.bins_data.values() if data['fill_level'] >= FILL_THRESHOLD)
         
         return {
             'type': 'status',
@@ -192,27 +181,25 @@ class SmartWasteServer:
         }
     
     async def start(self):
-        """Démarre le serveur"""
         server = await asyncio.start_server(
             self.handle_client, TCP_HOST, TCP_PORT
         )
         
         addr = server.sockets[0].getsockname()
-        logger.info(f"Serveur TCP démarré sur {addr}")
-        logger.info(f"Port UDP pour alertes: {UDP_PORT}")
-        logger.info("En attente de connexions...")
+        logger.info(f"TCP server started on {addr}")
+        logger.info(f"Alerts udp port: {UDP_PORT}")
+        logger.info("waiting for connections...")
         
         async with server:
             await server.serve_forever()
 
 
 def main():
-    """Point d'entrée principal"""
     server = SmartWasteServer()
     try:
         asyncio.run(server.start())
     except KeyboardInterrupt:
-        logger.info("Arrêt du serveur...")
+        logger.info("server stopped...")
 
 
 if __name__ == '__main__':
