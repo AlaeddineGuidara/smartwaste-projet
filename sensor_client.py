@@ -23,7 +23,6 @@ class SmartBinSensor:
         self.running = True
         self.logger = logging.getLogger(f'Capteur-{bin_id}')
         
-        # ✅ Ajouter le lock
         self.lock = threading.Lock()
         
     def simulate_filling(self):
@@ -33,14 +32,9 @@ class SmartBinSensor:
         while self.running:
             increase = random.uniform(0.5, 3.0)
             
-            # ✅ Protéger la modification
             with self.lock:
                 self.fill_level = min(100, self.fill_level + increase)
-                
-                # Vidage occasionnel
-                if random.random() < 0.05:
-                    self.logger.info(f"{self.bin_id} a été vidée!")
-                    self.fill_level = random.randint(0, 10)
+
             
             time.sleep(5)
     
@@ -50,7 +44,6 @@ class SmartBinSensor:
         
         while self.running:
             try:
-                # ✅ Protéger la lecture
                 with self.lock:
                     current_level = self.fill_level
                 
@@ -87,7 +80,6 @@ class SmartBinSensor:
         self.logger.info(f"Démarrage surveillance pour {self.bin_id}")
         
         while self.running:
-            # ✅ Protéger la lecture
             with self.lock:
                 level = self.fill_level
             
