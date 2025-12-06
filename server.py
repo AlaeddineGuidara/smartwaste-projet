@@ -8,7 +8,7 @@ import asyncio
 import json
 import socket
 from datetime import datetime
-from multiprocessing import Queue, Manager
+from multiprocessing import Process, Queue, Manager
 import math
 import logging
 
@@ -99,8 +99,26 @@ class SmartWasteServer:
             if addr not in self.clients:
                 self.clients.append(addr)
             
-            route = self.calculate_route_sync()
+            calc_process = Process(
+                target=self.calculate_route_in_process,
+                args=(self)
+            )
+            calc_process.start()
+            loop = asyncio.get_event_loop()
+
+            def get_route_from_queue():
+                return self.route_queue.get(timeout=10) # 10 secs of timeout
             
+            try:
+                # wait for route calculation in separate process without blocking event loop
+                route = await loop.run_in_executor(None, get_route_from_queue)
+                logger.info("Route successfully retrieved from process queue.")
+            except Exception as e:
+                logger.error(f"Error getting route from queue or timeout: {e}")
+                route = []
+
+            calc_process.join() # ensure calc process ends
+
             response = {
                 'type': 'route_response',
                 'route': route,
@@ -161,7 +179,7 @@ class SmartWasteServer:
             remaining.remove(nearest)
         
         logger.info(f"Route calculated : {len(route)} trash bins to collect")
-        return route
+        self.route_queue.put(route)
     
     @staticmethod
     def calculate_distance(loc1, loc2):
