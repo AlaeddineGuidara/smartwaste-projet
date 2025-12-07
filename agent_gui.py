@@ -197,49 +197,6 @@ class MunicipalAgentGUI:
         self.route_tree.pack(side='left', fill='both', expand=True)
         scrollbar.pack(side='right', fill='y')
         
-        # Boutons navigation
-        nav_frame = tk.Frame(route_frame, bg='#2d2d44')
-        nav_frame.pack(fill='x', pady=(10, 0))
-        
-        prev_btn = tk.Button(
-            nav_frame,
-            text="◀ Précédent",
-            font=('Arial', 9),
-            bg='#1e1e2e',
-            fg='#ffffff',
-            command=self.prev_stop,
-            relief='flat',
-            padx=15,
-            pady=8
-        )
-        prev_btn.pack(side='left', fill='x', expand=True, padx=(0, 5))
-        
-        complete_btn = tk.Button(
-            nav_frame,
-            text="✓ Collecter",
-            font=('Arial', 9, 'bold'),
-            bg='#00ff88',
-            fg='#1e1e2e',
-            command=self.mark_collected,
-            relief='flat',
-            padx=15,
-            pady=8
-        )
-        complete_btn.pack(side='left', fill='x', expand=True, padx=5)
-        
-        next_btn = tk.Button(
-            nav_frame,
-            text="Suivant ▶",
-            font=('Arial', 9),
-            bg='#1e1e2e',
-            fg='#ffffff',
-            command=self.next_stop,
-            relief='flat',
-            padx=15,
-            pady=8
-        )
-        next_btn.pack(side='left', fill='x', expand=True, padx=(5, 0))
-        
         # ============ RIGHT PANEL - ALERTS & LOGS ============
         right_panel = tk.Frame(main_container, bg='#1e1e2e', width=350)
         right_panel.pack(side='right', fill='both', padx=(5, 0))
