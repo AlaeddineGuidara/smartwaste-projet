@@ -64,9 +64,9 @@ class MunicipalAgentClient:
         
         while self.running:
             try:
-                # Utiliser create_connection avec timeout pour éviter de bloquer
-                sock = socket.create_connection((SERVER_HOST, SERVER_PORT), timeout=5)
-                sock.settimeout(5)
+                sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                sock.settimeout(5) 
+                sock.connect((SERVER_HOST, SERVER_PORT))    
                 
                 # Demander un itinéraire
                 request = {
@@ -168,10 +168,10 @@ class MunicipalAgentClient:
     def force_route_request(self):
         """Force une demande d'itinéraire immédiate"""
         try:
-            # Connexion rapide avec timeout pour ne pas bloquer l'interface
-            sock = socket.create_connection((SERVER_HOST, SERVER_PORT), timeout=5)
-            sock.settimeout(5)
-            
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(5)      
+            sock.connect((SERVER_HOST, SERVER_PORT))    
+
             request = {
                 'type': 'request_route',
                 'agent_id': self.agent_id,
@@ -195,8 +195,9 @@ class MunicipalAgentClient:
     def request_system_status(self):
         """Demande le statut du système"""
         try:
-            sock = socket.create_connection((SERVER_HOST, SERVER_PORT), timeout=5)
-            sock.settimeout(5)
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            sock.settimeout(5)      
+            sock.connect((SERVER_HOST, SERVER_PORT))   
             
             request = {'type': 'get_status'}
             sock.sendall(json.dumps(request).encode())

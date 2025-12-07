@@ -22,7 +22,6 @@ class SmartBinSensor:
         self.fill_level = random.randint(0, 50)
         self.running = True
         self.logger = logging.getLogger(f'Capteur-{bin_id}')
-        
         self.lock = threading.Lock()
         
     def simulate_filling(self):
@@ -83,7 +82,7 @@ class SmartBinSensor:
             with self.lock:
                 level = self.fill_level
             
-            if level > 90:
+            if level > 80:
                 self.logger.warning(f"⚠️  {self.bin_id} CRITIQUE: {level:.1f}%")
             elif level > 70:
                 self.logger.warning(f"⚠️  {self.bin_id} Attention: {level:.1f}%")
