@@ -29,8 +29,7 @@ class SmartWasteServerGUI:
         self.FILL_THRESHOLD = 70
         
         # Données
-        self.manager = Manager()
-        self.bins_data = self.manager.dict()
+        self.bins_data = {}
         self.log_messages = deque(maxlen=100)
         self.server_running = False
         self.udp_socket = None

@@ -8,7 +8,6 @@ import asyncio
 import json
 import socket
 from datetime import datetime
-from multiprocessing import Process, Queue, Manager
 import math
 import logging
 
@@ -29,11 +28,10 @@ FILL_THRESHOLD = 70
 
 class SmartWasteServer:
     def __init__(self):
-        self.manager = Manager()
-        self.bins_data = self.manager.dict()  # shared data for bins
-        self.route_queue = Queue()  # route queue for collector
+        self.bins_data = {}
         self.udp_socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.clients = []
+
         
     # handle incoming TCP client connections (sensors/collectors)
     async def handle_client(self, reader, writer):
@@ -93,41 +91,20 @@ class SmartWasteServer:
             writer.write(json.dumps(response).encode()) # adds bytes to buffer
             await writer.drain() # wait till buffer bytes are sent
             
-        elif msg_type == 'request_route':
-            logger.info(f"Agent {addr} is requesting route")
-            
-            if addr not in self.clients:
-                self.clients.append(addr)
-            
-            calc_process = Process(
-                target=self.calculate_route_in_process,
-                args=(self)
-            )
-            calc_process.start()
-            loop = asyncio.get_event_loop()
+        elif msg_type == "request_route":
+            logger.info(f"Agent {addr} requested route")
 
-            def get_route_from_queue():
-                return self.route_queue.get(timeout=10) # 10 secs of timeout
-            
-            try:
-                # wait for route calculation in separate process without blocking event loop
-                route = await loop.run_in_executor(None, get_route_from_queue)
-                logger.info("Route successfully retrieved from process queue.")
-            except Exception as e:
-                logger.error(f"Error getting route from queue or timeout: {e}")
-                route = []
-
-            calc_process.join() # ensure calc process ends
+            route = await self.calculate_route_async()
 
             response = {
-                'type': 'route_response',
-                'route': route,
-                'timestamp': datetime.now().isoformat()
+                "type": "route_response",
+                "route": route,
+                "timestamp": datetime.now().isoformat()
             }
-            
+
             writer.write(json.dumps(response).encode())
             await writer.drain()
-            
+
         elif msg_type == 'get_status':
             logger.info(f"Status request from {addr}")
             status = self.get_system_status()
@@ -149,37 +126,40 @@ class SmartWasteServer:
         self.udp_socket.sendto(message, ('127.0.0.1', UDP_PORT))
         logger.warning(f"UDP alert for {bin_id}")
     
-    def calculate_route_sync(self):
-        # Filter trash bin to collect
-        bins_to_collect = []
-        for bin_id, data in self.bins_data.items():
-            if data['fill_level'] >= FILL_THRESHOLD:
-                bins_to_collect.append({
-                    'bin_id': bin_id,
-                    'fill_level': data['fill_level'],
-                    'location': data['location']
-                })
-        
-        # sort by fill lvl descending 
-        bins_to_collect.sort(key=lambda x: x['fill_level'], reverse=True)
-        
-        #  NN algorithm to calculate route
+    async def calculate_route_async(self):
+        # filter bins needing collection
+        bins_to_collect = [
+            {
+                "bin_id": bin_id,
+                "fill_level": data["fill_level"],
+                "location": data["location"]
+            }
+            for bin_id, data in self.bins_data.items()
+            if data["fill_level"] >= FILL_THRESHOLD
+        ]
+
+        # sort by fill level desc
+        bins_to_collect.sort(key=lambda x: x["fill_level"], reverse=True)
+
         if not bins_to_collect:
             return []
-        
+
         route = []
-        current_location = {'lat': 36.8065, 'lon': 10.1815}  # start point by default Tunis city center
+        current_location = {"lat": 36.8065, "lon": 10.1815}
+
         remaining = bins_to_collect.copy()
-        
+
         while remaining:
-            # find nearest trash bin
-            nearest = min(remaining, key=lambda b: SmartWasteServer.calculate_distance(current_location, b['location']))
+            nearest = min(
+                remaining,
+                key=lambda b: SmartWasteServer.calculate_distance(current_location, b["location"])
+            )
             route.append(nearest)
-            current_location = nearest['location']
+            current_location = nearest["location"]
             remaining.remove(nearest)
-        
-        logger.info(f"Route calculated : {len(route)} trash bins to collect")
-        self.route_queue.put(route)
+
+        return route
+
     
     @staticmethod
     def calculate_distance(loc1, loc2):
