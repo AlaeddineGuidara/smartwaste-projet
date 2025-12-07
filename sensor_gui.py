@@ -518,7 +518,7 @@ class SmartBinSensorGUI:
     def empty_bin(self):
         """Vide la poubelle"""
         with self.lock:
-            self.fill_level = random.randint(0, 5)
+            self.fill_level = 0
         
         self.level_slider.set(self.fill_level)
         self.update_ui()

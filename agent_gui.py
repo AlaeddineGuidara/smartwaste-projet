@@ -216,7 +216,7 @@ class MunicipalAgentGUI:
         
         complete_btn = tk.Button(
             nav_frame,
-            text="✓ Collecté",
+            text="✓ Collecter",
             font=('Arial', 9, 'bold'),
             bg='#00ff88',
             fg='#1e1e2e',

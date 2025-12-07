@@ -173,7 +173,7 @@ class SmartWasteServer:
         
         while remaining:
             # find nearest trash bin
-            nearest = min(remaining, key=lambda b: self.calculate_distance(current_location, b['location']))
+            nearest = min(remaining, key=lambda b: SmartWasteServer.calculate_distance(current_location, b['location']))
             route.append(nearest)
             current_location = nearest['location']
             remaining.remove(nearest)
